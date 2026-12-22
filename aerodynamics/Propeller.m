@@ -15,10 +15,12 @@
 %     You should have received a copy of the GNU General Public License
 %     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-function [T,Q,P]=Propeller(rpm,V_rel_B)
+function [T, Q, P] = Propeller(rpm, V_rel_B)
 %#codegen
+% Compute thrust, torque and power from rotor speed and body-relative wind velocity.
 global geometry
 
+%% Rotor geometry
 R=geometry(1,1);
 nb=geometry(2,1);
 A=geometry(3,1);
@@ -60,16 +62,19 @@ lamc=-Vz/Vt ;                       % climb inflow ratio
 
 rmin=1/nr;
 
-%% BEMT to be used to find the bound vortex on the disk
+%% Blade element momentum theory (BEMT) inflow
 
 % Prandtl's tip-loss function
-r(end)=0.99;r(1)=rmin;
+r(end) = 0.99;
+r(1) = rmin;
 lam=zeros(1,nr);
 phi=lam;
 F=phi;
 
 for i=1:length(r)
-    Fold=1;dF=1;Fnew=1;
+    Fold = 1;
+    dF = 1;
+    Fnew = 1;
     while abs(dF)>.001
         
         % Eqn. 3.131, page 146 of Leishman
@@ -78,13 +83,12 @@ for i=1:length(r)
         froot=0.5*nb*r(i)/((1-r(i))*phi(i));
         ftip=0.5*nb*(1-r(i))/(r(i)*phi(i));
         
-        %% based on pp 142 and 144 of Leishman -- does not work
+        % Alternative tip-loss expression from Leishman, pp. 142 and 144
         %  Fnew=(2/pi)*acos(exp(-froot*ftip))
         
-        %% My propossal  
+        % Combined root-loss and tip-loss factors
         Fnew=(2/pi)*acos(exp(-froot))*(2/pi)*acos(exp(-ftip));
         
-        %%
         dF=abs(Fnew-Fold);
         Fold=Fnew;         
     end
@@ -94,7 +98,7 @@ end
 
 cl=cla.*(th-phi);
 
-% thrust calculations
+%% Thrust
 
 % L=cl.*0.5*1.225.*sqrt((r*R*om).^2+Vz^2+(lam*R*om).^2).^2.*c;
 % T=trapz(r*R,L)*nb;
@@ -113,7 +117,7 @@ T=trapz(r(beg:end)*R,L)*nb;
 % Ty=T*cos(beta)
 % Tz=T*cos(gamma)
 
-%% Torque  -- July 2017
+%% Torque and power
 
 % blade profile drag
 % Cd0=0.0081-0.0216*aoa+0.4*aoa^2; from helicopter literature, note aoa is the angle of attack - page 14, chapter 2 of Friedmann notes

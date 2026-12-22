@@ -1,10 +1,57 @@
-You should dowload all of the codes in your working directory. The simulink flight simulation model
-is "M_6DoF_BS_Full_backup_11_25_2018.slx" and the simulation can be managed/initialized using 
-"Main_run.m" including the geometry/characterstics of quad-copter.
+Running the simulation
+----------------------
+Run this command from the project folder in MATLAB.
 
-Through "M_6DoF_BS_Full_backup_11_25_2018.slx", you can choose your desired wind model (No wind, LES or Dryden).
-Also you can choose your desired trajectory as well the aerodynamic model. Please download this paper to know more about
-the capabalities built into this flight simulation module:
+    Main_run
+
+Main_run initializes the workspace, runs Simulink through the end of the
+reference trajectory and plots the logs. The simulation output is stored
+in simOut. Recreate the figures with flight_plots.results(simOut).
+The model provides wind (no wind, LES or Dryden) and aerodynamics options.
+LES uses snapshots loaded into the global variable U.
+If the active rotor model cannot obtain positive, finite squared speeds from
+the torque correction, it uses the thrust-matched rotor speeds for that step.
+
+Reference trajectory
+--------------------
+Generate and plot the reference without starting Simulink with
+flight_plots.reference. After running Main_run, use
+flight_plots.reference(trajectory) to plot the exact series sent to the model.
+Plots display vertical position, velocity, acceleration and wind with
+positive z up. The simulation and its trajectory settings use positive z down.
+
+Edit config/reference_trajectory_config.m to set the start and end
+coordinates, cruise altitude, cruise speed and duration of each phase.
+Coordinates are in meters with positive z down. Cruise altitude is the
+height above the origin, so an altitude of 40 m corresponds to z = -40 m.
+The vehicle ascends vertically, flies a straight horizontal segment with
+linear speed ramps, then descends vertically. The ascent and descent use
+quadratic speed profiles.
+
+Leave horizontalDuration empty to compute it from the waypoints and
+cruiseSpeed. Leave cruiseSpeed empty to set the horizontal duration directly.
+When both are set, the planned distance must match the waypoints.
+
+    distance = cruiseSpeed * horizontalDuration * ...
+        (1 - (accelerationFraction + decelerationFraction)/2)
+
+The default profile lasts 80 seconds and travels 135 m at a cruise altitude
+of 10 m and a cruise speed of 3 m/s.
+
+The initial position, velocity, yaw and body rates come from the reference
+at t = 0. Set the initial pitch and roll in config/initial_state_config.m.
+At zero vehicle speed, the Dryden filter uses the minimum input speed
+configured in config/wind_config.m.
+
+Source layout
+-------------
+config/        Model, wind, reference trajectory and initial attitude settings.
+trajectory/    Reference trajectory generation and Simulink input timeseries.
+aerodynamics/  Rotor and optimization functions called by Simulink blocks.
++flight_plots/ Reference and simulation result figures.
+wind/          Wind functions and data files.
+
+The original paper describes the simulation in more detail.
 https://www.researchgate.net/publication/330898595_Quad-rotor_Flight_Simulation_in_Realistic_Atmospheric_Conditions
 
-More question, feel free to ask! you can directly email Behdad Davoudi, davoudi@umich.edu
+The original author is Behdad Davoudi (davoudi@umich.edu).

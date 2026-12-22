@@ -1,8 +1,6 @@
-function xmin=golden_search(a,b,fcn) %#codegen
+function xmin = golden_search(a, b, fcn) %#codegen
+% Approximate the minimizer of fcn on [a, b] by golden-section search.
 %global geometry
-% this function takes in the "start" and "end" intervals
-% as well as the function in which we are looking to find
-% the minimum value if the "fcn"
 
 % ------------------------GOLDEN SECTION METHOD----------------------------
 % -------------------------------------------------------------------------
@@ -14,6 +12,7 @@ function xmin=golden_search(a,b,fcn) %#codegen
 %hold on;
 
 
+%% Initialize the search interval
 % a=0;                            % start of interval
 % b=0.02;                          % end of interval
 epsilon=0.0001;               % accuracy value
@@ -31,6 +30,7 @@ f_x2=fcn(x2);
 %plot(x1,f_x1,'rx')              % plotting x
 %plot(x2,f_x2,'rx')
 
+%% Narrow the interval around the minimum
 while ((abs(b-a)>epsilon) && (k<iter))
     k=k+1;
     if(f_x1<f_x2)
@@ -57,7 +57,7 @@ while ((abs(b-a)>epsilon) && (k<iter))
 end
 
 
-% chooses minimum point
+%% Select the best remaining point
 if(f_x1<f_x2)
 %    sprintf('x_min=%f', x1);
 %    sprintf('f(x_min)=%f ', f_x1);
