@@ -1,6 +1,10 @@
-function reference(trajectory)
+function pathFigure = reference(trajectory, buildingBounds)
 %REFERENCE Plot reference signals and the flight path without running Simulink.
-if nargin == 0
+% Supply optional buildingBounds in meters [xmin xmax ymin ymax hmin hmax].
+if nargin < 2
+    buildingBounds = zeros(0, 6);
+end
+if nargin == 0 || isempty(trajectory)
     projectRoot = fileparts(fileparts(mfilename('fullpath')));
     addpath(fullfile(projectRoot, 'trajectory'));
     trajectory = generate_ref_trajectory();
@@ -29,12 +33,6 @@ end
 xlabel(layout, 'Time (s)');
 
 [~, position] = signal_samples(trajectory.position, []);
-fig = figure('Name', 'Reference trajectory');
-ax = axes('Parent', fig);
-plot3(ax, position(:, 1), position(:, 2), -position(:, 3), 'LineWidth', 2);
-grid(ax, 'on');
-equal_3d_axes(ax);
-xlabel(ax, 'x (m)');
-ylabel(ax, 'y (m)');
-zlabel(ax, 'Altitude (m)');
+position(:, 3) = -position(:, 3);
+pathFigure = plot_flight_path(position, zeros(0, 3), buildingBounds);
 end

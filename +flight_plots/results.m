@@ -1,5 +1,10 @@
-function results(simOut)
+function pathFigure = results(simOut, buildingBounds)
 %RESULTS Plot logged simulation signals from a Simulink.SimulationOutput.
+% Supply optional buildingBounds in meters [xmin xmax ymin ymax hmin hmax].
+if nargin < 2
+    buildingBounds = zeros(0, 6);
+end
+pathFigure = gobjects(0);
 names = {'Pos', 'Vel', 'Angles', 'Omega', 'Torques', 'Rpms', 'Rpms_fixed', 'Wind'};
 channelCounts = [6, 6, 3, 3, 3, 4, 4, 3];
 available = who(simOut);
@@ -31,7 +36,8 @@ end
 if isfield(logs, 'Pos')
     logs.Pos.values(:, [3, 6]) = -logs.Pos.values(:, [3, 6]);
     compare_components(logs.Pos, 'Position tracking', {'x (m)', 'y (m)', 'z (m)'});
-    plot_flight_path(logs.Pos.values);
+    pathFigure = plot_flight_path(logs.Pos.values(:, 1:3), ...
+        logs.Pos.values(:, 4:6), buildingBounds);
 end
 if isfield(logs, 'Vel')
     logs.Vel.values(:, [3, 6]) = -logs.Vel.values(:, [3, 6]);
@@ -68,19 +74,6 @@ for i = 1:3
     end
 end
 xlabel(layout, 'Time (s)');
-end
-
-function plot_flight_path(position)
-fig = figure('Name', 'Flight path');
-ax = axes('Parent', fig);
-plot3(ax, position(:, 1), position(:, 2), position(:, 3), '--b', ...
-    position(:, 4), position(:, 5), position(:, 6), 'r');
-grid(ax, 'on');
-equal_3d_axes(ax);
-xlabel(ax, 'x (m)');
-ylabel(ax, 'y (m)');
-zlabel(ax, 'Altitude (m)');
-legend(ax, 'Reference', 'Actual', 'Location', 'best');
 end
 
 function plot_attitude(logs)
