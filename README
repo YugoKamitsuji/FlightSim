@@ -43,7 +43,7 @@ If a flight extends beyond the available LES duration, Main_run warns and
 holds the final spatial wind field. The current case ends at 120 s, so the
 180 s routes 5 and 6 need a longer case for time-varying wind throughout.
 The saved model switches route the LES wind signal to the plant. Set enabled
-to false for a zero-wind run. Dryden wind is disabled.
+to false for a zero-wind run.
 
 If the active rotor model cannot obtain positive, finite squared speeds from
 the torque correction, it uses the thrust-matched rotor speeds for that step.
