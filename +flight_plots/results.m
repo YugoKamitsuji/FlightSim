@@ -1,8 +1,9 @@
 function pathFigure = results(simOut, buildingBounds)
 %RESULTS Plot logged simulation signals from a Simulink.SimulationOutput.
-% Supply optional buildingBounds in meters [xmin xmax ymin ymax hmin hmax].
+% Override the default building with bounds [xmin xmax ymin ymax hmin hmax]
+% in meters, or supply [] to hide it.
 if nargin < 2
-    buildingBounds = zeros(0, 6);
+    buildingBounds = default_building_bounds();
 end
 pathFigure = gobjects(0);
 names = {'Pos', 'Vel', 'Angles', 'Omega', 'Torques', 'Rpms', 'Rpms_fixed', 'Wind'};

@@ -1,57 +1,115 @@
-function V = wind_time(x, y, z, t) %codegen
-% Interpolate wind at (x, y, z) and time t using the global LES snapshots.
-global U
-% u = 0;
-% v = 0;
-% w = 0;
+function V = wind_time(x, y, z, t)
+% Sample OpenFOAM wind at (x, y, z up) and return it in model inertial axes.
+% wind_time(settings) initializes the dataset and returns its available duration.
+persistent grid frameIds frames
+lookAhead = 5;
 
-% U is a cell array of 100 snapshots. Each snapshot contains the u2, v2
-% and w2 velocity arrays for the entire mesh.
+if nargin == 1
+    settings = x;
+    grid = [];
+    frameIds = zeros(1, lookAhead + 2);
+    frames = cell(size(frameIds));
+    V = 0;
+    if ~settings.enabled
+        return
+    end
 
-%% Select adjacent snapshots, wrapping at the end of the series
-a = 100;    % Snapshot interval used for interpolation (s)
-
-lim=floor(t/(100*a));
-
-if lim>0
-    t=t-lim*100*a;
+    manifest = fullfile(settings.dataDirectory, 'grid.json');
+    if ~isfile(manifest)
+        error('LES:MissingGrid', ...
+            'LES data not found at %s. Run wind/prepare_les.py first.', manifest);
+    end
+    data = jsondecode(fileread(manifest));
+    validateattributes(data.times, {'double'}, {'vector', 'finite', 'increasing'});
+    validateattributes(data.origin, {'double'}, {'numel', 3, 'finite'});
+    validateattributes(data.dimensions, {'double'}, {'numel', 3, 'integer', '>=', 2});
+    validateattributes(data.spacing, {'double'}, {'scalar', 'finite', 'positive'});
+    validateattributes(data.building_bounds, {'double'}, {'numel', 6, 'finite'});
+    validateattributes(settings.startTime, {'double'}, ...
+        {'scalar', 'finite', '>=', data.times(1), '<', data.times(end)});
+    data.directory = settings.dataDirectory;
+    data.startTime = settings.startTime;
+    [dx, dy, dz] = ndgrid(0:1, 0:1, 0:1);
+    data.corners = [dx(:), dy(:), dz(:)].';
+    data.strides = [1, data.dimensions(1), prod(data.dimensions(1:2))];
+    data.offsets = data.strides * data.corners;
+    grid = data;
+    V = data.times(end) - data.startTime;
+    return
 end
 
-it=floor(t/a)+1;
-itn=it+1;
-
-if it==100
-    itn=1;
+V = zeros(3, 1);
+if isempty(grid) || z <= 0
+    return
 end
 
-%% Sample the wind at each snapshot
-ut1= U{it}.u2;
-vt1= U{it}.v2;
-wt1= U{it}.w2;
-ut2= U{itn}.u2;
-vt2= U{itn}.v2;
-wt2= U{itn}.w2;
+position = [x; y; z];
+index = (position - grid.origin) / grid.spacing + 1;
+if any(~isfinite(index) | index < 1 | index > grid.dimensions)
+    error('LES:OutsideGrid', ...
+        'LES grid does not cover (%.3f, %.3f, %.3f) m at simulation time %.3f s.', ...
+        x, y, z, t);
+end
+walls = grid.building_bounds;
+if all(position >= walls(1:2:end) & position <= walls(2:2:end))
+    return
+end
 
+time = min(max(grid.startTime + t, grid.times(1)), grid.times(end));
+current = find(grid.times <= time, 1, 'last');
+last = numel(grid.times);
+required = current;
+if current < last
+    % Include the previous sample so adjacent intervals share the same knot slope.
+    required = max(1, current - 1):min(last, current + lookAhead);
+end
 
-V1=wind_mex(x,y,z,ut1,vt1,wt1);
-u1 = V1(1,1);
-v1 = V1(1,2);
-w1 = V1(1,3);
-   
+% Keep a shared frame when advancing or when the solver revisits a time.
+stale = ~ismember(frameIds, required);
+frames(stale) = {[]};
+frameIds(stale) = 0;
 
-V2=wind_mex(x,y,z,ut2,vt2,wt2);
-u2 = V2(1,1);
-v2 = V2(1,2);
-w2 = V2(1,3);
+% VTK and MATLAB both vary x fastest when the dimensions are [nx ny nz].
+lower = min(floor(index), grid.dimensions - 1);
+f = index - lower;
+neighbors = 1 + grid.strides * (lower - 1) + grid.offsets;
+weights = prod(1 - abs(f - grid.corners), 1);
+samples = zeros(3, numel(required));
 
-%% Interpolate between snapshots
-u= u1*(a*it-t)/a ...
-   + u2*(a-a*it+t)/a ;
-v= v1*(a*it-t)/a ...
-   + v2*(a-a*it+t)/a;
-w= w1*(a*it-t)/a ...
-   + w2*(a-a*it+t)/a ;
+for i = 1:numel(required)
+    frame = required(i);
+    slot = find(frameIds == frame, 1);
+    if isempty(slot)
+        slot = find(frameIds == 0, 1);
+        frames{slot} = read_frame(grid, frame);
+        frameIds(slot) = frame;
+    end
+    samples(:, i) = double(frames{slot}(:, neighbors)) * weights.';
+end
 
-% Apply the model's coordinate convention.
-V = [u;-v;-w];
+if current == last
+    U = samples;
+else
+    U = pchip(grid.times(required), samples, time);
+end
+% The LES block maps inertial position (x,y,z) to (x,-y,-z) before this call.
+V = [U(1); -U(2); -U(3)];
+end
+
+function U = read_frame(grid, frame)
+filename = fullfile(grid.directory, sprintf('U_%04d.bin', frame));
+points = prod(grid.dimensions);
+info = dir(filename);
+if isempty(info) || info.bytes ~= 3 * points * 4
+    error('LES:InvalidFrame', 'Missing or invalid LES snapshot: %s', filename);
+end
+fid = fopen(filename, 'rb', 'ieee-le');
+if fid < 0
+    error('LES:InvalidFrame', 'Cannot open LES snapshot: %s', filename);
+end
+closeFile = onCleanup(@() fclose(fid));
+[U, count] = fread(fid, [3, points], '*single');
+if count ~= 3 * points
+    error('LES:InvalidFrame', 'Incomplete LES snapshot: %s', filename);
+end
 end

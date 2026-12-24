@@ -1,8 +1,9 @@
 function pathFigure = reference(trajectory, buildingBounds)
 %REFERENCE Plot reference signals and the flight path without running Simulink.
-% Supply optional buildingBounds in meters [xmin xmax ymin ymax hmin hmax].
+% Override the default building with bounds [xmin xmax ymin ymax hmin hmax]
+% in meters, or supply [] to hide it.
 if nargin < 2
-    buildingBounds = zeros(0, 6);
+    buildingBounds = default_building_bounds();
 end
 if nargin == 0 || isempty(trajectory)
     projectRoot = fileparts(fileparts(mfilename('fullpath')));

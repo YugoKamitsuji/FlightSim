@@ -7,8 +7,44 @@ Run this command from the project folder in MATLAB.
 Main_run initializes the workspace, runs Simulink through the end of the
 reference trajectory and plots the logs. The simulation output is stored
 in simOut. Recreate the figures with flight_plots.results(simOut).
-The model provides wind (no wind, LES or Dryden) and aerodynamics options.
-LES uses snapshots loaded into the global variable U.
+BuildingFlow LES wind
+---------------------
+Main_run uses instantaneous OpenFOAM U fields from the BuildingFlow case.
+Prepare the wind grid once from the project folder with Python 3, NumPy
+and VTK. The default case is
+/home/nakamura/OpenFOAM/nakamura-13/run/BuildingFlow/.
+
+    /usr/bin/python3 wind/prepare_les.py
+
+Run Main_run in MATLAB once wind/buildingflow_les/grid.json is available.
+The script uses the OpenFOAM reader also used by ParaView. It loads U one
+time at a time, samples the flight region, and writes separate single-precision
+files. The ParaView GUI is optional for inspecting the flow and grid.
+Run the script with --help for options. To regenerate the grid, use a new
+--output directory and update dataDirectory in config/les_wind_config.m.
+
+The 2 m grid covers OpenFOAM x = [-101, 201] m, y = [-151, 151] m, and
+z = [0, 130] m. The origin is the footprint center at ground level.
+The model's position (x, y, z) maps to OpenFOAM (x, -y, -z). Velocity
+components are mapped back to the model axes before the body-frame rotation.
+All six reference routes fit in the grid. Wind is zero at and below the
+ground and within the building. A query beyond the horizontal or upper
+grid bounds stops the run with the position and time.
+
+The default maps simulation t = 0 to OpenFOAM t = 1 s. Wind is interpolated
+with shape-preserving piecewise cubics (PCHIP) between the actual saved
+times and trilinearly in space. Simulink caches the current snapshot, one
+earlier and up to five later snapshots (about 122 MiB of wind arrays at 2 m).
+The source saves U every 1 s. Faster fluctuations cannot be recovered
+from these results. The complete default export uses about 2.05 GiB on disk.
+
+Set startTime in config/les_wind_config.m to use another time origin.
+If a flight extends beyond the available LES duration, Main_run warns and
+holds the final spatial wind field. The current case ends at 120 s, so the
+180 s routes 5 and 6 need a longer case for time-varying wind throughout.
+The saved model switches route the LES wind signal to the plant. Set enabled
+to false for a zero-wind run. Dryden wind is disabled.
+
 If the active rotor model cannot obtain positive, finite squared speeds from
 the torque correction, it uses the thrust-matched rotor speeds for that step.
 
@@ -20,28 +56,39 @@ flight_plots.reference(trajectory) to plot the exact series sent to the model.
 Plots display vertical position, velocity, acceleration and wind with
 positive z up. The simulation and its trajectory settings use positive z down.
 
-Edit config/reference_trajectory_config.m to set the start and end
-coordinates, cruise altitude, cruise speed and duration of each phase.
+Set routeNumber in Main_run.m to select one of the six routes from Fig. 5
+of 77_45.pdf. The default is route 1. To inspect another route in MATLAB
+without running Simulink, use the route number in the following commands.
+
+    addpath('config', 'trajectory')
+    flight_plots.reference(generate_ref_trajectory(reference_trajectory_config(3)))
+
 Coordinates are in meters with positive z down. Cruise altitude is the
-height above the origin, so an altitude of 40 m corresponds to z = -40 m.
+height above ground. The horizontal origin is the center of the building
+footprint. The paper uses the center of the downstream face, so add 25 m
+to its x coordinates. The building is 50 m by 50 m and 100 m high.
+The plan view and both elevation views include the building by default.
+For a different building, pass [xmin xmax ymin ymax hmin hmax] in meters
+as the second argument to flight_plots.reference or flight_plots.results.
+Pass [] to hide the building.
 The vehicle ascends vertically, flies a straight horizontal segment with
 linear speed ramps, then descends vertically. The ascent and descent use
 quadratic speed profiles.
 
-Leave horizontalDuration empty to compute it from the waypoints and
-cruiseSpeed. Leave cruiseSpeed empty to set the horizontal duration directly.
-When both are set, the planned distance must match the waypoints.
+When editing the trajectory settings, leave horizontalDuration empty to
+compute it from the waypoints and cruiseSpeed, or leave cruiseSpeed empty
+to derive it from the duration. If both are set, they must match the waypoints.
 
     distance = cruiseSpeed * horizontalDuration * ...
         (1 - (accelerationFraction + decelerationFraction)/2)
 
-The default profile lasts 80 seconds and travels 135 m at a cruise altitude
-of 10 m and a cruise speed of 3 m/s.
+All routes travel 250 m horizontally in 60 s, with 10 s of acceleration,
+40 s at 5 m/s and 10 s of braking. Routes 1–4 cruise at 50 m with 15 s
+each for ascent and descent. Routes 5–6 cruise at 110 m with 60 s each
+for ascent and descent.
 
 The initial position, velocity, yaw and body rates come from the reference
 at t = 0. Set the initial pitch and roll in config/initial_state_config.m.
-At zero vehicle speed, the Dryden filter uses the minimum input speed
-configured in config/wind_config.m.
 
 Source layout
 -------------

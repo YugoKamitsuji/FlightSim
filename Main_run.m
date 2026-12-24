@@ -5,7 +5,7 @@
 
 %% Initialize the workspace
 % Simulink reads the variables created by this script.
-clearvars -except U
+clearvars
 clc
 projectRoot = fileparts(mfilename('fullpath'));
 addpath(projectRoot, fullfile(projectRoot, 'config'), ...
@@ -16,17 +16,8 @@ addpath(projectRoot, fullfile(projectRoot, 'config'), ...
 g = 9.81;       % Gravitational acceleration (m/s^2)
 cbar = 0.04;    % Drag coefficient
 
-% LES snapshots are optional. Load them once after clearing the workspace.
-% global U
-% load(fullfile(projectRoot, 'wind', 'U.mat'));
-
-% Simulink evaluates these block parameters when it compiles the model.
-windSettings = wind_config();
-wind_table = windSettings.wind_table;
-Wind_dir = windSettings.Wind_dir;
-Angle_wind_at6m = windSettings.Angle_wind_at6m;
-V_wind_at6m = windSettings.V_wind_at6m;
-Dryden_min_speed = windSettings.Dryden_min_speed;
+lesSettings = les_wind_config();
+lesDuration = wind_time(lesSettings);
 
 %% Vehicle, aerodynamics and controller parameters
 % Keep the workspace names used by Simulink blocks.
@@ -50,10 +41,17 @@ Tbar = controller.Tbar;
 Gama1 = controller.Gama1;
 Gama2 = controller.Gama2;
 Lambda = controller.Lambda;
-clear projectRoot windSettings vehicle aerodynamics controller
+clear projectRoot vehicle aerodynamics controller
 
 %% Reference trajectory
-trajectory = generate_ref_trajectory(reference_trajectory_config());
+routeNumber = 1;  % Select route 1–6 from Fig. 5 of 77_45.pdf.
+trajectory = generate_ref_trajectory(reference_trajectory_config(routeNumber));
+flightDuration = trajectory.position.Time(end);
+if lesSettings.enabled && flightDuration > lesDuration
+    warning('LES:EndOfSeries', ...
+        'LES covers %.1f s of this %.1f s flight. The final wind field will be held thereafter.', ...
+        lesDuration, flightDuration);
+end
 
 %% Initial states
 R_i = trajectory.position.Data(1, :).';
@@ -63,9 +61,9 @@ InitialEulerAngles = [trajectory.yaw.Data(1), 0.0, 0.0];
 
 
 %% Run and plot the simulation
-simOut = sim('M_6DoF_BS_Full_backup_11_25_2018', ...
-    'StopTime', num2str(trajectory.position.Time(end), 17), ...
-    'ReturnWorkspaceOutputs', 'on', 'SaveTime', 'on', 'TimeSaveName', 'tout', ...
-    'LimitDataPoints', 'off');
+model = 'M_6DoF_BS_Full_backup_11_25_2018';
+simOut = sim(model, 'SimulationMode', 'normal', ...
+    'StopTime', num2str(flightDuration, 17), 'ReturnWorkspaceOutputs', 'on', ...
+    'SaveTime', 'on', 'TimeSaveName', 'tout', 'LimitDataPoints', 'off');
 
 flight_plots.results(simOut);
