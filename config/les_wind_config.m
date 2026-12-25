@@ -3,5 +3,5 @@ function settings = les_wind_config()
 projectRoot = fileparts(fileparts(mfilename('fullpath')));
 settings.enabled = true;
 settings.dataDirectory = fullfile(projectRoot, 'wind', 'buildingflow_les');
-settings.startTime = 1;  % OpenFOAM time (s) at simulation t = 0.
+settings.startTime = 30;  % OpenFOAM time (s) at simulation t = 0.
 end

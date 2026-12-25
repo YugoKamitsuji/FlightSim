@@ -31,7 +31,7 @@ All six reference routes fit in the grid. Wind is zero at and below the
 ground and within the building. A query beyond the horizontal or upper
 grid bounds stops the run with the position and time.
 
-The default maps simulation t = 0 to OpenFOAM t = 1 s. Wind is interpolated
+The default maps simulation t = 0 to OpenFOAM t = 30 s. Wind is interpolated
 with shape-preserving piecewise cubics (PCHIP) between the actual saved
 times and trilinearly in space. Simulink caches the current snapshot, one
 earlier and up to five later snapshots (about 122 MiB of wind arrays at 2 m).
