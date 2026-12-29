@@ -1,4 +1,4 @@
-function fig = plot_flight_path(reference, actual, buildingBounds)
+function plot_flight_path(parent, reference, actual, buildingBounds)
 %PLOT_FLIGHT_PATH Draw three orthographic projections with positive altitude up.
 if isempty(buildingBounds)
     buildingBounds = zeros(0, 6);
@@ -23,9 +23,7 @@ if ~isempty(points)
     limits = [center - halfSpan; center + halfSpan];
 end
 
-fig = figure('Name', 'Flight path', 'Color', 'white', ...
-    'Units', 'pixels', 'Position', [60, 60, 1180, 800]);
-layout = tiledlayout(fig, 2, 2, 'TileSpacing', 'loose', 'Padding', 'compact');
+layout = tiledlayout(parent, 2, 2, 'TileSpacing', 'loose', 'Padding', 'compact');
 views = [1 2; 1 3; 2 3];
 titles = {'Plan view', 'X–altitude view', 'Y–altitude view'};
 labels = {'x (m)', 'y (m)', 'Altitude (m)'};
@@ -78,6 +76,9 @@ for i = 1:size(views, 1)
         end
         if ~isempty(buildingBounds)
             buildingLine.DisplayName = 'Building';
+            if size(buildingBounds, 1) > 1
+                buildingLine.DisplayName = 'Buildings';
+            end
             legendEntries(end) = buildingLine;
         end
         key = legend(ax, legendEntries, 'Box', 'off', 'TextColor', ax.XColor, ...

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sample the instantaneous BuildingFlow velocity onto the FlightSim grid."""
+"""Sample instantaneous OpenFOAM velocity onto a FlightSim grid."""
 
 import argparse
 import json
@@ -11,11 +11,16 @@ import vtk
 from vtk.util.numpy_support import vtk_to_numpy
 
 
-DEFAULT_CASE = Path("/home/nakamura/OpenFOAM/nakamura-13/run/BuildingFlow")
-DEFAULT_OUTPUT = Path(__file__).resolve().parent / "buildingflow_les"
-ORIGIN = (-101, -151, 0)
-UPPER = (201, 151, 130)
-BUILDING = (-25, 25, -25, 25, 0, 100)
+CASE_ROOT = Path("/home/nakamura/OpenFOAM/nakamura-13/run")
+GRIDS = {
+    "BuildingFlow": ((-101, -151, 0), (201, 151, 130), ((-25, 25, -25, 25, 0, 100),)),
+    "QuadBuildingsFlow": (
+        (-151, -151, 0),
+        (251, 151, 130),
+        tuple((xmin, xmin + 50, ymin, ymin + 50, 0, 100)
+              for xmin in (-75, 25) for ymin in (-75, 25)),
+    ),
+}
 
 
 def snapshot_times(case, start, end):
@@ -61,22 +66,26 @@ def interpolation_stencil(mesh, x, y, z, fluid_points):
     return point_ids, weights
 
 
-def export(case, output, times, spacing):
-    dimensions = (np.rint((np.array(UPPER) - ORIGIN) / spacing) + 1).astype(int)
-    x, y, z = (origin + spacing * np.arange(size)
-               for origin, size in zip(ORIGIN, dimensions))
-    if not np.allclose([x[-1], y[-1], z[-1]], UPPER):
+def export(case, output, times, spacing, geometry):
+    origin, upper, buildings = geometry
+    dimensions = (np.rint((np.array(upper) - origin) / spacing) + 1).astype(int)
+    x, y, z = (axis_origin + spacing * np.arange(size)
+               for axis_origin, size in zip(origin, dimensions))
+    if not np.allclose([x[-1], y[-1], z[-1]], upper):
         raise ValueError("Spacing must divide each grid extent")
-    for axis, walls in zip((x, y, z), (BUILDING[:2], BUILDING[2:4], BUILDING[4:])):
-        if any(not np.any(np.isclose(axis, wall, rtol=0, atol=1e-8)) for wall in walls):
-            raise ValueError("Spacing must put the BuildingFlow walls on grid planes")
 
     # VTK orders grid points with x varying fastest, followed by y and z.
-    building = ((x >= BUILDING[0]) & (x <= BUILDING[1]))[None, None, :] & (
-        (y >= BUILDING[2]) & (y <= BUILDING[3]))[None, :, None] & (
-        z <= BUILDING[5])[:, None, None]
-    walls = (building | (z == 0)[:, None, None]).ravel()
-    fluid_points = np.flatnonzero(~walls)
+    walls = np.zeros((len(z), len(y), len(x)), dtype=bool)
+    walls[z == 0, :, :] = True
+    for bounds in buildings:
+        for axis, (low, high) in zip((x, y, z), zip(bounds[::2], bounds[1::2])):
+            if any(not np.any(np.isclose(axis, wall, rtol=0, atol=1e-8)) for wall in (low, high)):
+                raise ValueError("Spacing must put all building faces on grid planes")
+        xmin, xmax, ymin, ymax, zmin, zmax = bounds
+        walls |= ((x >= xmin) & (x <= xmax))[None, None, :] & (
+            (y >= ymin) & (y <= ymax))[None, :, None] & (
+            (z >= zmin) & (z <= zmax))[:, None, None]
+    fluid_points = np.flatnonzero(~walls.ravel())
     # Ground and building points stay at zero to enforce the no-slip walls.
     values = np.zeros((walls.size, 3), dtype="<f4")
 
@@ -90,7 +99,7 @@ def export(case, output, times, spacing):
         # Keep the original OpenFOAM case read-only, including the reader marker.
         for directory in (case / "constant", case / "system", *times.values()):
             (case_dir / directory.name).symlink_to(directory, target_is_directory=True)
-        marker = case_dir / "BuildingFlow.foam"
+        marker = case_dir / f"{case.name}.foam"
         marker.touch()
         staging = Path(staging)
 
@@ -129,10 +138,10 @@ def export(case, output, times, spacing):
 
         metadata = {
             "times": list(times),
-            "origin": ORIGIN,
+            "origin": origin,
             "spacing": spacing,
             "dimensions": dimensions.tolist(),
-            "building_bounds": BUILDING,
+            "building_bounds": buildings[0] if len(buildings) == 1 else buildings,
         }
         (staging / "grid.json").write_text(json.dumps(metadata, indent=2) + "\n")
         staging.rename(output)
@@ -140,15 +149,18 @@ def export(case, output, times, spacing):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", type=Path, default=DEFAULT_CASE)
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--dataset", choices=GRIDS, default="BuildingFlow",
+                        help="building layout to sample (default: BuildingFlow)")
+    parser.add_argument("--case", type=Path, help="override the OpenFOAM case directory")
+    parser.add_argument("--output", type=Path, help="override the LES output directory")
     parser.add_argument("--start", type=float, default=1, help="first LES time to include (s)")
     parser.add_argument("--end", type=float, default=float("inf"), help="last LES time to include (s)")
     parser.add_argument("--spacing", type=float, default=2, choices=(1, 2), help="grid spacing (m)")
     args = parser.parse_args()
-    case = args.case.resolve()
+    case = (args.case or CASE_ROOT / args.dataset).resolve()
+    output = args.output or Path(__file__).resolve().parent / f"{args.dataset.lower()}_les"
     times = snapshot_times(case, args.start, args.end)
-    export(case, args.output.resolve(), times, args.spacing)
+    export(case, output.resolve(), times, args.spacing, GRIDS[args.dataset])
 
 
 if __name__ == "__main__":

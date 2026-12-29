@@ -17,14 +17,19 @@ if nargin == 1
     manifest = fullfile(settings.dataDirectory, 'grid.json');
     if ~isfile(manifest)
         error('LES:MissingGrid', ...
-            'LES data not found at %s. Run wind/prepare_les.py first.', manifest);
+            'LES data not found at %s. Prepare the selected dataset with wind/prepare_les.py (see README).', ...
+            manifest);
     end
     data = jsondecode(fileread(manifest));
     validateattributes(data.times, {'double'}, {'vector', 'finite', 'increasing'});
     validateattributes(data.origin, {'double'}, {'numel', 3, 'finite'});
     validateattributes(data.dimensions, {'double'}, {'numel', 3, 'integer', '>=', 2});
     validateattributes(data.spacing, {'double'}, {'scalar', 'finite', 'positive'});
-    validateattributes(data.building_bounds, {'double'}, {'numel', 6, 'finite'});
+    if isvector(data.building_bounds)
+        % The original BuildingFlow manifest stores one flat, six-element array.
+        data.building_bounds = data.building_bounds(:).';
+    end
+    validateattributes(data.building_bounds, {'double'}, {'2d', 'ncols', 6, 'finite'});
     validateattributes(settings.startTime, {'double'}, ...
         {'scalar', 'finite', '>=', data.times(1), '<', data.times(end)});
     data.directory = settings.dataDirectory;
@@ -51,7 +56,7 @@ if any(~isfinite(index) | index < 1 | index > grid.dimensions)
         x, y, z, t);
 end
 walls = grid.building_bounds;
-if all(position >= walls(1:2:end) & position <= walls(2:2:end))
+if any(all(position.' >= walls(:, 1:2:end) & position.' <= walls(:, 2:2:end), 2))
     return
 end
 

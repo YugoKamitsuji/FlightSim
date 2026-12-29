@@ -20,6 +20,8 @@ g = 9.81;       % Gravitational acceleration (m/s^2)
 cbar = 0.04;    % Drag coefficient
 
 lesSettings = les_wind_config();
+buildingBounds = lesSettings.buildingBounds;
+routeSettings = reference_trajectory_config(lesSettings.windDataset);
 lesDuration = wind_time(lesSettings);
 
 %% Vehicle, aerodynamics and controller parameters
@@ -47,8 +49,7 @@ Lambda = controller.Lambda;
 clear projectRoot vehicle aerodynamics controller
 
 %% Reference trajectory
-routeNumber = 1;  % Select route 1–6 from Fig. 5 of 77_45.pdf.
-trajectory = generate_ref_trajectory(reference_trajectory_config(routeNumber));
+trajectory = generate_ref_trajectory(routeSettings);
 flightDuration = trajectory.position.Time(end);
 if lesSettings.enabled && flightDuration > lesDuration
     warning('LES:EndOfSeries', ...
@@ -73,4 +74,4 @@ simOut = sim( model, 'SimulationMode', 'normal', ...
     'LimitDataPoints', 'off' ...
 );
 
-flight_plots.results(simOut);
+flight_plots.results(simOut, buildingBounds);
