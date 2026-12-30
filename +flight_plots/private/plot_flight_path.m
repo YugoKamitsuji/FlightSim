@@ -25,8 +25,8 @@ end
 
 layout = tiledlayout(parent, 2, 2, 'TileSpacing', 'loose', 'Padding', 'compact');
 views = [1 2; 1 3; 2 3];
-titles = {'Plan view', 'X–altitude view', 'Y–altitude view'};
-labels = {'x (m)', 'y (m)', 'Altitude (m)'};
+titles = {'x–y view', 'x–z view', 'y–z view'};
+labels = {'x (m)', 'y (m)', 'z (m)'};
 
 axesByView = gobjects(1, 3);
 axesByView(1) = nexttile(layout, 1, [1 2]);
