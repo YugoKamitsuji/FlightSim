@@ -15,8 +15,10 @@
 %     You should have received a copy of the GNU General Public License
 %     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-function varargout=try2(T,varargin)
+function varargout = try2(T, varargin)
 %#codegen
+% Evaluate rotor loads at trial thrust T for a given speed and body velocity.
+% Call as try2(T, rpm, V_rel_B). The first output is the thrust error.
 global geometry
 
 if nargin==3
@@ -24,17 +26,8 @@ if nargin==3
     V_rel_B=varargin{2};
 end
 
-% prcoedures:
-
-% the geometry is a cell array, should already be created in the workspace
-% and defined as global variable
-% find the uniform lamb0
-% used linear inflow model for forward model
-% calculate thrust, roll and moment coefficiencts
-% using blade element theory
-
-%% rotor characteristics
-
+%% Rotor geometry
+% The Simulink geometry signal stores the blade data by row.
 % geometry={R,nb,A,rho,nr,npsi,th,c,cla,r,psi};
 
 R=geometry(1,1);
@@ -51,9 +44,10 @@ psi=geometry(11,:);
 
 sig=nb*mean(c)/(pi*R);        % solidity
 
-%%
-
-Vx=V_rel_B(1);Vy=V_rel_B(2);Vz=-V_rel_B(3);
+%% Flight condition
+Vx = V_rel_B(1);
+Vy = V_rel_B(2);
+Vz = -V_rel_B(3);
 Vinf=[Vx,Vy,Vz];                        % relative incoming velocity
 
 om=rpm*2*pi/60;          % rad per second
@@ -68,7 +62,7 @@ ct=T/(rho*pi*R^2*vt^2);
 % climb ratio, prependicular to free stream
 lambc=lamb_tot/cos(alpha);
 
-%% finding lamb0
+%% Uniform inflow
 
 % lambda= mu*tan(alpha) + ct/(2*sqrt(mu^2+lambda(n)^2)) + lamc * cos(alpha)
 
@@ -103,7 +97,7 @@ end
 
 %dct=2*lamb0^2-ct;
 
-%% page 158 - 160
+%% Linear inflow model (pp. 158–160)
 
 % muz is the advance ratio prependicular to the rotor
 % mux is the advance ratio parallel to the rotor
@@ -131,7 +125,7 @@ ky = -2*mu;
 
 lam= lamb0 * (1 + kx * r' * cos(psi) + ky * r' * sin(psi));
 
-%% intergration to find roll and pitch for a rotor
+%% Blade element loads
 
 % matrix form of the variables
 
@@ -223,7 +217,7 @@ cmyaw=sig * Cd0 * 0.125 * (1 + 4.6* mu^2) + ...
 % mroll= trapz(r,trapz(psi(1:end/2),r2(:,[1:end/2]).*cl(:,[1:end/2]).*u(:,[1:end/2]).^2,2) -...
 %                 trapz(psi(end/2+1:end),r2(:,[end/2+1:end]).*cl(:,[end/2+1:end]).*u(:,[1:end/2]).^2,2));
 
-%outputs:
+%% Outputs
 % er_ct    the difference between ct by momentum and blade element theories
 % Mr        The roll moment
 % Mp        The pitch moment

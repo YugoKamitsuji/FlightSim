@@ -1,10 +1,141 @@
-You should dowload all of the codes in your working directory. The simulink flight simulation model
-is "M_6DoF_BS_Full_backup_11_25_2018.slx" and the simulation can be managed/initialized using 
-"Main_run.m" including the geometry/characterstics of quad-copter.
+Running the simulation
+----------------------
+Run this command from the project folder in MATLAB.
 
-Through "M_6DoF_BS_Full_backup_11_25_2018.slx", you can choose your desired wind model (No wind, LES or Dryden).
-Also you can choose your desired trajectory as well the aerodynamic model. Please download this paper to know more about
-the capabalities built into this flight simulation module:
+    Main_run
+
+Main_run initializes the workspace, runs Simulink through the end of the
+reference trajectory and plots the logs and flight path in one tabbed window.
+The simulation output is stored in simOut. Reopen the plots with
+flight_plots.results(simOut, buildingBounds).
+
+LES wind
+--------
+Set windDataset to 'BuildingFlow' or 'QuadBuildingsFlow' in
+config/les_wind_config.m. This selects the wind grid, route definitions
+and buildings in the plots. The LES configuration reads building bounds
+from grid.json when available. Prepare the selected wind grid once from the
+project folder with Python 3, NumPy and VTK. By default the converter looks
+for the case named after the dataset under /home/nakamura/OpenFOAM/nakamura-13/run/.
+
+Run this command to export the BuildingFlow grid.
+
+    /usr/bin/python3 wind/prepare_les.py
+
+For QuadBuildingsFlow, export through the final saved snapshot at about 180 s.
+
+    /usr/bin/python3 wind/prepare_les.py --dataset QuadBuildingsFlow --start 28
+
+Run Main_run in MATLAB once grid.json is available under wind/buildingflow_les
+or wind/quadbuildingsflow_les. The converter uses the OpenFOAM reader also
+used by ParaView to sample one U snapshot at a time. Use --case to select
+another copy of the case directory. Run with --help for other options.
+To regenerate the grid, use a new --output directory and update
+dataDirectory in config/les_wind_config.m.
+
+The 2 m grids cover OpenFOAM y = [-151, 151] m and z = [0, 130] m.
+In x, BuildingFlow spans [-101, 201] m and QuadBuildingsFlow spans
+[-151, 251] m. Both origins are at ground level, at the building footprint
+center for BuildingFlow and at the center of the four-building array for
+QuadBuildingsFlow. The main flow is along +x.
+The model's position (x, y, z) maps to OpenFOAM (x, -y, -z). Velocity
+components are mapped back to the model axes before the body-frame rotation.
+Wind is zero at and below the ground and inside each building. A query
+beyond the horizontal or upper grid bounds stops the run with the position
+and time.
+
+Simulation t = 0 maps to OpenFOAM t = 30 s for BuildingFlow and t = 60 s
+for QuadBuildingsFlow. Starting QuadBuildingsFlow at 60 s gives the wake
+more time to develop. The longest QuadBuildingsFlow routes end at
+OpenFOAM t = 170 s. Wind is interpolated with shape-preserving piecewise
+cubics (PCHIP) between the actual saved times and trilinearly in space.
+Simulink caches the current snapshot, one earlier and up to five later
+snapshots. The cases save U about once per second. The BuildingFlow export
+uses about 2.05 GiB on disk and the QuadBuildingsFlow window above uses
+about 3.5 GiB.
+
+Set startTime in config/les_wind_config.m to use another time origin.
+If a flight extends beyond the available LES duration, Main_run warns and
+holds the final spatial wind field. BuildingFlow ends at 120 s, so its
+180 s routes 5 and 6 need a longer case for time-varying wind throughout.
+The saved model switches route the LES wind signal to the plant. Set enabled
+to false for a zero-wind run.
+
+When a control command would require a negative squared rotor speed, the
+mixer prioritizes collective thrust, then roll and pitch, then yaw.
+If the active rotor model cannot obtain positive, finite squared speeds from
+the torque correction, it uses the thrust-matched rotor speeds for that step.
+
+Reference trajectory
+--------------------
+Run flight_plots.reference to display the reference signals and flight path
+in one tabbed window. After running Main_run, use
+flight_plots.reference(trajectory, buildingBounds) to plot the exact series
+sent to the model.
+Plots display vertical position, velocity, acceleration and wind with
+positive z up. The simulation and its trajectory settings use positive z down.
+
+Set routeNumber in config/reference_trajectory_config.m to select the
+route for the current dataset. Preview QuadBuildingsFlow route 7 in MATLAB
+with the following commands.
+
+    addpath('config', 'trajectory')
+    les = les_wind_config('QuadBuildingsFlow');
+    settings = reference_trajectory_config(les.windDataset, 7);
+    flight_plots.reference(generate_ref_trajectory(settings), les.buildingBounds)
+
+Coordinates are in meters with positive z down. Cruise altitude is the
+height above ground. The plan view and both elevation views draw one
+rectangle per row of buildingBounds, using [xmin xmax ymin ymax hmin hmax]
+in meters. Pass [] to hide the buildings.
+The vehicle ascends vertically, flies a straight horizontal segment with
+linear speed ramps, then descends vertically. The ascent and descent use
+quadratic speed profiles.
+
+When editing the trajectory settings, leave horizontalDuration empty to
+compute it from the waypoints and cruiseSpeed, or leave cruiseSpeed empty
+to derive it from the duration. If both are set, they must match the waypoints.
+
+    distance = cruiseSpeed * horizontalDuration * ...
+        (1 - (accelerationFraction + decelerationFraction)/2)
+
+BuildingFlow follows the six routes from Fig. 5 of 77_45.pdf. Its building
+is 50 m by 50 m and 100 m high. The paper puts x = 0 at the downstream
+face, so add 25 m to its x coordinates. All six routes travel 250 m in
+60 s horizontally, with 10 s of acceleration, 40 s at 5 m/s and 10 s of
+braking. Routes 1–4 cruise at 50 m with 15 s each for ascent and descent.
+Routes 5–6 cruise at 110 m with 60 s each for ascent and descent.
+
+QuadBuildingsFlow has four 50 m by 50 m, 100 m tall buildings with 50 m
+gaps. Its seven routes use BuildingFlow route 1's 50 m cruise altitude,
+5 m/s cruise speed, 15 s ascent and descent, and 10 s acceleration and
+braking. Streamwise routes extend 50 m upstream and 150 m downstream of
+the outer building faces. Crossings extend 50 m past each lateral edge.
+All seven routes pass 10 m from the nearest wall alongside the buildings.
+The streamwise routes take 110 s and the crossings take 90 s, including
+ascent and descent.
+
+    Route  Description         Start (x, y)  End (x, y)  [m]
+    1      Outside, downwind   (-125, -85)   (225, -85)
+    2      Outside, upwind     (225, 85)     (-125, 85)
+    3      Windward crossing   (-85, -125)   (-85, 125)
+    4      Leeward crossing    (85, -125)    (85, 125)
+    5      Gap, downwind       (-125, -15)   (225, -15)
+    6      Gap, upwind         (225, 15)     (-125, 15)
+    7      Gap crossing        (-15, -125)   (-15, 125)
+
+The initial position, velocity, yaw and body rates come from the reference
+at t = 0. Set the initial pitch and roll in config/initial_state_config.m.
+
+Source layout
+-------------
+config/        Model, wind, reference trajectory and initial attitude settings.
+trajectory/    Reference trajectory generation and Simulink input timeseries.
+aerodynamics/  Rotor and optimization functions called by Simulink blocks.
++flight_plots/ Reference and simulation result figures.
+wind/          Wind functions and data files.
+
+The original paper describes the simulation in more detail.
 https://www.researchgate.net/publication/330898595_Quad-rotor_Flight_Simulation_in_Realistic_Atmospheric_Conditions
 
-More question, feel free to ask! you can directly email Behdad Davoudi, davoudi@umich.edu
+The original author is Behdad Davoudi (davoudi@umich.edu).
