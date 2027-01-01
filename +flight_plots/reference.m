@@ -1,14 +1,26 @@
-function pathFigure = reference(trajectory, buildingBounds)
+function pathFigure = reference(trajectory, buildingBounds, lesSettings)
 %REFERENCE Plot reference signals and the flight path without running Simulink.
 % Supply one [xmin xmax ymin ymax hmin hmax] row per building in meters,
 % or [] to hide the building footprints.
+% Supply les_wind_config(dataset) for another wind dataset, or [] to hide wind.
 if nargin < 2
-    buildingBounds = default_building_bounds();
+    buildingBounds = [];
+end
+if nargin < 3
+    lesSettings = default_les_settings(buildingBounds);
+end
+if nargin < 2
+    buildingBounds = lesSettings.buildingBounds;
 end
 if nargin == 0 || isempty(trajectory)
     projectRoot = fileparts(fileparts(mfilename('fullpath')));
-    addpath(fullfile(projectRoot, 'trajectory'));
-    trajectory = generate_ref_trajectory();
+    addpath(fullfile(projectRoot, 'trajectory'), fullfile(projectRoot, 'config'));
+    if isempty(lesSettings)
+        trajectory = generate_ref_trajectory();
+    else
+        routeSettings = reference_trajectory_config(lesSettings.windDataset);
+        trajectory = generate_ref_trajectory(routeSettings);
+    end
 end
 
 signals = {'position', 'velocity', 'acceleration', 'yaw', 'rates'};
@@ -39,5 +51,5 @@ xlabel(layout, 'Time (s)');
 
 [~, position] = signal_samples(trajectory.position, []);
 position(:, 3) = -position(:, 3);
-plot_flight_path(pathTab, position, zeros(0, 3), buildingBounds);
+plot_flight_path(pathTab, position, zeros(0, 3), buildingBounds, lesSettings);
 end

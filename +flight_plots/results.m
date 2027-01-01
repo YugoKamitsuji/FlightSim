@@ -1,9 +1,16 @@
-function pathFigure = results(simOut, buildingBounds)
+function pathFigure = results(simOut, buildingBounds, lesSettings)
 %RESULTS Plot logged simulation signals from a Simulink.SimulationOutput.
 % Supply one [xmin xmax ymin ymax hmin hmax] row per building in meters,
 % or [] to hide the building footprints.
+% Supply les_wind_config(dataset) for another wind dataset, or [] to hide wind.
 if nargin < 2
-    buildingBounds = default_building_bounds();
+    buildingBounds = [];
+end
+if nargin < 3
+    lesSettings = default_les_settings(buildingBounds);
+end
+if nargin < 2
+    buildingBounds = lesSettings.buildingBounds;
 end
 pathFigure = gobjects(0);
 names = {'Pos', 'Vel', 'Angles', 'Omega', 'Torques', 'Rpms', 'Rpms_fixed', 'Wind'};
@@ -45,7 +52,7 @@ if isfield(logs, 'Pos')
     logs.Pos.values(:, [3, 6]) = -logs.Pos.values(:, [3, 6]);
     pathTab = uitab(tabs, 'Title', 'Flight path');
     plot_flight_path(pathTab, logs.Pos.values(:, 1:3), ...
-        logs.Pos.values(:, 4:6), buildingBounds);
+        logs.Pos.values(:, 4:6), buildingBounds, lesSettings);
     pathFigure = fig;
     compare_components(tabs, logs.Pos, 'Position tracking', {'x (m)', 'y (m)', 'z (m)'});
 end
